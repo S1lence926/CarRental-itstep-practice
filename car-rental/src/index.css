@@ -35,7 +35,7 @@ nav { display: flex; gap: 16px; }
 .content {
   flex: 1;
   padding: 24px;
-  max-width: 960px;
+  max-width: 1100px;
   width: 100%;
   margin: 0 auto;
 }
@@ -46,34 +46,72 @@ nav { display: flex; gap: 16px; }
   text-align: center;
 }
 
-.filters { display: flex; gap: 8px; margin-bottom: 16px; }
-
-.filter {
-  padding: 6px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #fff;
-  cursor: pointer;
+/* Панель управления списком */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
-.filter.active { background: #1e293b; color: #fff; border-color: #1e293b; }
+.search {
+  flex: 1;
+  min-width: 200px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
 
-.cars-grid {
+.filter {
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+/* Адаптивная сетка карточек */
+.grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 16px;
 }
 
-.car-card {
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
 }
 
-.car-meta { color: #64748b; }
+.card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
 
-.car-price { font-weight: 700; }
+.card-class {
+  font-size: 12px;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
 
+.card-title { margin: 0; font-size: 18px; }
+
+.card-meta { margin: 0; color: #64748b; }
+
+.card-price { margin: 0; font-weight: 600; }
+
+.card-link { margin-top: auto; }
+
+/* Страница элемента */
+.details { max-width: 640px; }
+
+.details .card-class { display: block; margin-top: 16px; }
+
+.details-list { padding-left: 20px; }
+
+/* Кнопки */
 .btn {
   display: inline-block;
   padding: 8px 16px;
@@ -85,6 +123,13 @@ nav { display: flex; gap: 16px; }
   cursor: pointer;
 }
 
+.btn-secondary {
+  background: #fff;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+}
+
+/* Брони и формы */
 .bookings-list { list-style: none; padding: 0; }
 
 .booking-item {
@@ -101,7 +146,12 @@ nav { display: flex; gap: 16px; }
   margin-left: 8px;
 }
 
-.booking-form { display: flex; flex-direction: column; gap: 12px; max-width: 360px; }
+.booking-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 360px;
+}
 
 .booking-form input {
   padding: 8px;
@@ -110,5 +160,14 @@ nav { display: flex; gap: 16px; }
 }
 
 .error { color: #dc2626; }
+
+.empty {
+  padding: 24px;
+  text-align: center;
+  color: #64748b;
+  font-style: italic;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+}
 
 .empty-state { color: #64748b; font-style: italic; }

@@ -1,3 +1,4 @@
+// Моковые данные — позже заменим запросом к API
 export const cars = [
   {
     id: 1,
@@ -8,6 +9,7 @@ export const cars = [
     transmission: "автомат",
     seats: 5,
     pricePerDay: 18000,
+    description: "Седан бизнес-класса с кожаным салоном, климат-контролем и круиз-контролем. Идеален для деловых поездок и командировок.",
     image: "/cars/camry.jpg",
   },
   {
@@ -19,6 +21,7 @@ export const cars = [
     transmission: "автомат",
     seats: 5,
     pricePerDay: 9500,
+    description: "Надёжный городской седан с низким расходом топлива. Отличный вариант для ежедневных поездок по городу.",
     image: "/cars/rio.jpg",
   },
   {
@@ -30,6 +33,7 @@ export const cars = [
     transmission: "автомат",
     seats: 5,
     pricePerDay: 22000,
+    description: "Семейный кроссовер с просторным багажником и полным приводом. Подойдёт для поездок за город и на природу.",
     image: "/cars/tucson.jpg",
   },
   {
@@ -41,6 +45,7 @@ export const cars = [
     transmission: "автомат",
     seats: 5,
     pricePerDay: 45000,
+    description: "Премиальный седан с турбированным двигателем, панорамной крышей и адаптивной подвеской. Для тех, кто ценит комфорт и статус.",
     image: "/cars/bmw520.jpg",
   },
   {
@@ -52,6 +57,49 @@ export const cars = [
     transmission: "механика",
     seats: 5,
     pricePerDay: 7000,
+    description: "Самый доступный автомобиль парка. Простой, неприхотливый, дешёвый в обслуживании — для коротких поездок и дач.",
     image: "/cars/vesta.jpg",
   },
+  {
+    id: 6,
+    brand: "Kia",
+    model: "Sportage",
+    carClass: "кроссовер",
+    year: 2023,
+    transmission: "автомат",
+    seats: 5,
+    pricePerDay: 25000,
+    description: "Стильный кроссовер с современной мультимедиа-системой и обогревом всех сидений. Комфортен в пути в любую погоду.",
+    image: "/cars/sportage.jpg",
+  },
+  {
+    id: 7,
+    brand: "Mercedes-Benz",
+    model: "E200",
+    carClass: "премиум",
+    year: 2024,
+    transmission: "автомат",
+    seats: 5,
+    pricePerDay: 52000,
+    description: "Бизнес-седан премиум-класса: Burmester, вентиляция сидений, проекция на лобовое стекло. Максимум комфорта для дальних поездок.",
+    image: "/cars/e200.jpg",
+  },
+  {
+    id: 8,
+    brand: "Chevrolet",
+    model: "Cobalt",
+    carClass: "эконом",
+    year: 2022,
+    transmission: "автомат",
+    seats: 5,
+    pricePerDay: 8500,
+    description: "Просторный седан с большим багажником за разумные деньги. Удобен для семейных поездок на дальние расстояния.",
+    image: "/cars/cobalt.jpg",
+  },
 ];
+
+export const carClasses = [...new Set(cars.map((car) => car.carClass))];
+
+export function getCarById(id) {
+  return cars.find((car) => car.id === Number(id));
+}
