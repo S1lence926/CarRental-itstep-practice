@@ -127,9 +127,25 @@ Frontend доступен по адресу `http://localhost:5173`.
 
 Требуются Go и PostgreSQL:
 
+По умолчанию backend подключается к
+`postgres://carrental:carrental_dev@localhost:5432/carrental?sslmode=disable`.
+Для первого запуска создайте роль и базу данных (если их ещё нет), затем
+примените миграции из каталога `backend`:
+
+```bash
+psql -U postgres -d postgres -c "CREATE ROLE carrental LOGIN PASSWORD 'carrental_dev';"
+psql -U postgres -d postgres -c "CREATE DATABASE carrental OWNER carrental;"
+psql -U carrental -d carrental -f migrations/001_initial.sql
+psql -U carrental -d carrental -f migrations/002_auth_refresh.sql
+psql -U carrental -d carrental -f migrations/003_seed.sql
+```
+
+Если параметры подключения отличаются, задайте `DATABASE_URL`. Для запросов,
+требующих JWT, можно задать собственный `JWT_SECRET`; локально без него
+используется секрет для разработки.
+
 ```bash
 cd backend
-go mod tidy
 go test ./...
 go run ./cmd/api
 ```

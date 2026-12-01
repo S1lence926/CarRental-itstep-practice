@@ -25,7 +25,7 @@ func NewReviewHandler(reviews *repository.ReviewRepository) *ReviewHandler {
 }
 
 func (handler *ReviewHandler) List(c *gin.Context) {
-	carID, err := strconv.ParseInt(c.Param("carId"), 10, 64)
+	carID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid car id", Code: "VALIDATION_ERROR"})
 		return

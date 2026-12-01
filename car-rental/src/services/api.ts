@@ -4,12 +4,20 @@ import type { Car } from "../types/car";
 import type { AuthTokens } from "../types/auth";
 import { useAuthStore } from "../stores/authStore";
 
-const API_URL = import.meta.env.VITE_API_URL as string | undefined;
+const API_URL = import.meta.env.VITE_API_URL ?? "";
+
+export class ApiRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!API_URL) {
-    throw new Error("API_URL_NOT_CONFIGURED");
-  }
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
@@ -21,7 +29,12 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!response.ok) {
-    throw new Error(`API request failed: ${response.status}`);
+    const error = (await response.json()) as { error?: string; code?: string };
+    throw new ApiRequestError(
+      response.status,
+      error.code ?? "API_ERROR",
+      error.error ?? `API request failed: ${response.status}`,
+    );
   }
   return response.json() as Promise<T>;
 }
@@ -158,7 +171,6 @@ export async function toggleFavorite(carId: number, favorite: boolean): Promise<
     : saved.filter((id) => id !== carId);
   window.localStorage.setItem(key, JSON.stringify(next));
 
-  if (!API_URL) return;
   await fetchJson<null>(`/api/v1/favorites/${carId}`, {
     method: favorite ? "POST" : "DELETE",
   });
