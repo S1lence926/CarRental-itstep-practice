@@ -1,0 +1,131 @@
+openapi: 3.0.3
+info:
+  title: CarRental API
+  version: 0.1.0
+  description: API платформы аренды автомобилей
+servers:
+  - url: http://localhost:8080
+paths:
+  /health:
+    get:
+      summary: Проверка состояния API
+      responses:
+        "200":
+          description: Сервис доступен
+  /api/v1/auth/register:
+    post:
+      summary: Регистрация пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Пользователь зарегистрирован
+        "400":
+          description: Ошибка валидации
+  /api/v1/auth/login:
+    post:
+      summary: Вход пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Access и refresh токены
+        "400":
+          description: Неверные данные
+        "501":
+          description: Repository не подключён
+  /api/v1/auth/refresh:
+    post:
+      summary: Обновление access и refresh токенов
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        "200":
+          description: Новая пара токенов
+        "401":
+          description: Refresh-токен недействителен
+  /api/v1/auth/logout:
+    post:
+      summary: Отзыв refresh-токена
+      responses:
+        "204":
+          description: Сессия завершена
+  /api/v1/cars:
+    get:
+      summary: Каталог автомобилей
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: class
+          schema: { type: string }
+        - in: query
+          name: brand
+          schema: { type: string }
+      responses:
+        "200":
+          description: Список автомобилей
+  /api/v1/bookings:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Бронирования текущего пользователя
+      responses:
+        "200":
+          description: Список бронирований
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Создать бронирование
+      responses:
+        "201":
+          description: Бронирование создано
+        "409":
+          description: Пересечение дат
+  /api/v1/admin/stats:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Статистика для администратора
+      responses:
+        "200":
+          description: Revenue и загрузка парка
+        "403":
+          description: Требуется роль admin
+components:
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+        fullName:
+          type: string
+          minLength: 2
+        phone:
+          type: string
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

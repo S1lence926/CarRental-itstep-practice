@@ -1,0 +1,121 @@
+import type { Car, CarClass } from "../types/car";
+
+export const cars: Car[] = [
+  {
+    id: 1, brand: "Toyota", model: "Camry", carClass: "премиум", year: 2024,
+    transmission: "автомат", fuel: "бензин", seats: 5, pricePerDay: 18000,
+    rating: 4.9, reviewCount: 126, available: true,
+    description: "Комфортный бизнес-седан для деловых поездок и дальних маршрутов.",
+    images: [
+      "https://images.unsplash.com/photo-1621007947382-bb3c3994e3fb?auto=format&fit=crop&w=1200&q=85",
+      "https://images.unsplash.com/photo-1550355191-aa8a80b41353?auto=format&fit=crop&w=1200&q=85",
+    ],
+    features: ["Кожаный салон", "Климат-контроль", "Круиз-контроль", "Apple CarPlay"],
+    blockedDates: ["2026-12-10", "2026-12-11", "2026-12-12"],
+  },
+  {
+    id: 2, brand: "Kia", model: "Rio", carClass: "эконом", year: 2023,
+    transmission: "автомат", fuel: "бензин", seats: 5, pricePerDay: 9500,
+    rating: 4.7, reviewCount: 84, available: true,
+    description: "Экономичный и манёвренный седан для ежедневных поездок по городу.",
+    images: ["https://images.unsplash.com/photo-1623869675788-3c03d3bd2e35?auto=format&fit=crop&w=1200&q=85"],
+    features: ["Камера заднего вида", "Кондиционер", "Bluetooth", "Парктроники"],
+    blockedDates: ["2026-12-18", "2026-12-19"],
+  },
+  {
+    id: 3, brand: "Hyundai", model: "Tucson", carClass: "SUV", year: 2024,
+    transmission: "автомат", fuel: "бензин", seats: 5, pricePerDay: 22000,
+    rating: 4.8, reviewCount: 97, available: true,
+    description: "Просторный кроссовер для семьи и поездок за пределы города.",
+    images: ["https://images.unsplash.com/photo-1609521263047-f8f205293f24?auto=format&fit=crop&w=1200&q=85"],
+    features: ["Полный привод", "Большой багажник", "Подогрев сидений", "ADAS"],
+    blockedDates: ["2026-12-20", "2026-12-21", "2026-12-22"],
+  },
+  {
+    id: 4, brand: "BMW", model: "520i", carClass: "премиум", year: 2023,
+    transmission: "автомат", fuel: "бензин", seats: 5, pricePerDay: 45000,
+    rating: 5.0, reviewCount: 64, available: true,
+    description: "Премиальный седан с динамичным характером и высоким уровнем комфорта.",
+    images: ["https://images.unsplash.com/photo-1555215695-3004980ad54e?auto=format&fit=crop&w=1200&q=85"],
+    features: ["Панорамная крыша", "Адаптивный круиз", "Bowers & Wilkins", "Проекция"],
+    blockedDates: ["2026-12-25", "2026-12-26"],
+  },
+  {
+    id: 5, brand: "Lada", model: "Vesta", carClass: "эконом", year: 2022,
+    transmission: "механика", fuel: "бензин", seats: 5, pricePerDay: 7000,
+    rating: 4.5, reviewCount: 51, available: true,
+    description: "Простой и надёжный автомобиль для коротких поездок.",
+    images: ["https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&w=1200&q=85"],
+    features: ["Кондиционер", "Регулировка руля", "USB", "Датчик света"],
+    blockedDates: [],
+  },
+  {
+    id: 6, brand: "Kia", model: "Sportage", carClass: "SUV", year: 2024,
+    transmission: "автомат", fuel: "гибрид", seats: 5, pricePerDay: 25000,
+    rating: 4.8, reviewCount: 73, available: true,
+    description: "Современный кроссовер с гибридным приводом и низким расходом топлива.",
+    images: ["https://images.unsplash.com/photo-1606664515524-ed2f786a0bd6?auto=format&fit=crop&w=1200&q=85"],
+    features: ["Гибрид", "Климат-контроль", "Люк", "Обогрев сидений"],
+    blockedDates: ["2026-12-15", "2026-12-16"],
+  },
+  {
+    id: 7, brand: "Mercedes-Benz", model: "E200", carClass: "премиум", year: 2024,
+    transmission: "автомат", fuel: "бензин", seats: 5, pricePerDay: 52000,
+    rating: 4.9, reviewCount: 58, available: true,
+    description: "Бизнес-седан премиум-класса с исключительным уровнем комфорта.",
+    images: ["https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?auto=format&fit=crop&w=1200&q=85"],
+    features: ["Массаж сидений", "Burmester", "Night Vision", "Пневмоподвеска"],
+    blockedDates: ["2026-12-28", "2026-12-29", "2026-12-30"],
+  },
+  {
+    id: 8, brand: "Chevrolet", model: "Cobalt", carClass: "эконом", year: 2023,
+    transmission: "автомат", fuel: "бензин", seats: 5, pricePerDay: 8500,
+    rating: 4.6, reviewCount: 42, available: true,
+    description: "Просторный седан с вместительным багажником по разумной цене.",
+    images: ["https://images.unsplash.com/photo-1494976388531-d1058494cdd8?auto=format&fit=crop&w=1200&q=85"],
+    features: ["Кондиционер", "Регулируемые сиденья", "USB", "Парктроники"],
+    blockedDates: [],
+  },
+  {
+    id: 9, brand: "Tesla", model: "Model 3", carClass: "электро", year: 2024,
+    transmission: "автомат", fuel: "электро", seats: 5, pricePerDay: 32000,
+    rating: 4.9, reviewCount: 112, available: true,
+    description: "Электроседан с высокой дальностью хода и мгновенным разгоном.",
+    images: ["https://images.unsplash.com/photo-1560958089-b8a1929cea89?auto=format&fit=crop&w=1200&q=85"],
+    features: ["Autopilot", "Быстрая зарядка", "Дальний свет", "Tesla App"],
+    blockedDates: ["2026-12-14"],
+  },
+  {
+    id: 10, brand: "Hyundai", model: "Ioniq 5", carClass: "электро", year: 2024,
+    transmission: "автомат", fuel: "электро", seats: 5, pricePerDay: 36000,
+    rating: 4.8, reviewCount: 68, available: true,
+    description: "Электрокроссовер нового поколения для комфортных дальних поездок.",
+    images: ["https://images.unsplash.com/photo-1619767886558-efdc259cde1a?auto=format&fit=crop&w=1200&q=85"],
+    features: ["800V зарядка", "V2L", "Проекционный дисплей", "HUD"],
+    blockedDates: [],
+  },
+  {
+    id: 11, brand: "Toyota", model: "Land Cruiser", carClass: "SUV", year: 2023,
+    transmission: "автомат", fuel: "дизель", seats: 7, pricePerDay: 48000,
+    rating: 4.9, reviewCount: 89, available: false,
+    description: "Полноразмерный внедорожник для сложных маршрутов и больших компаний.",
+    images: ["https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=1200&q=85"],
+    features: ["7 мест", "Полный привод", "Раздатка", "Подогрев руля"],
+    blockedDates: ["2026-12-01", "2026-12-31"],
+  },
+  {
+    id: 12, brand: "Volkswagen", model: "ID.4", carClass: "электро", year: 2023,
+    transmission: "автомат", fuel: "электро", seats: 5, pricePerDay: 29000,
+    rating: 4.7, reviewCount: 45, available: true,
+    description: "Практичный электрокроссовер с тихим и плавным ходом.",
+    images: ["https://images.unsplash.com/photo-1619767886558-efdc259cde1a?auto=format&fit=crop&w=1200&q=85"],
+    features: ["Карплей", "IQ.Drive", "Зарядка 135 кВт", "Панорамная крыша"],
+    blockedDates: ["2026-12-23"],
+  },
+];
+
+export const carClasses: CarClass[] = ["эконом", "SUV", "премиум", "электро"];
+
+export function getCarById(id: number): Car | undefined {
+  return cars.find((car) => car.id === id);
+}

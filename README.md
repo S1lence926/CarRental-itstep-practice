@@ -1,60 +1,197 @@
-# CarRental — сервис аренды автомобилей
+# CarRental
 
-Frontend MVP: веб-приложение для поиска и бронирования автомобилей в аренду.
+Платформа аренды автомобилей для поиска, бронирования и управления арендой.
 
-## Идея
+## Статус проекта
 
-Пользователь выбирает автомобиль из каталога, указывает даты аренды и оформляет
-бронирование онлайн — без звонков и визита в офис.
+Реализованы production-ориентированный frontend MVP, Go/Gin API foundation,
+PostgreSQL-схема и Docker-инфраструктура. Backend и frontend могут работать
+отдельно; при недоступном API frontend сохраняет локальный mock fallback.
 
-**Целевой пользователь:** мужчины и женщины 25–45 лет — горожане без личного авто,
-командировочные и туристы, привыкшие решать задачи онлайн.
+## Возможности
 
-**Основная задача:** быстро найти свободный автомобиль на нужные даты, рассчитать
-стоимость аренды и оформить бронь за пару минут.
+- Адаптивный каталог автомобилей.
+- Поиск и фильтры с синхронизацией в URL.
+- Цена, рейтинг, характеристики и доступность.
+- Галерея и калькулятор аренды.
+- Дополнительные опции бронирования.
+- Локальное сохранение mock-бронирований.
+- JWT access/refresh foundation и bcrypt.
+- PostgreSQL-схема, миграции и seed 18 автомобилей.
+- Проверка пересечения дат и advisory-lock транзакция.
+- Docker Compose для frontend, backend, PostgreSQL и Redis.
 
-## Страницы
+## Скриншоты
 
-| Экран | Адрес | Описание |
-|---|---|---|
-| Главная | `/` | Описание сервиса, кнопка перехода в каталог |
-| Каталог автомобилей | `/cars` | Список авто с фильтром по классу |
-| Карточка автомобиля | `/cars/:carId` | Характеристики авто (динамический маршрут) |
-| Бронирование | `/booking` | Форма оформления брони |
-| Мои бронирования | `/my-bookings` | Список броней со статусами |
-| О сервисе | `/about` | Условия аренды и контакты |
-| Страница 404 | любой несуществующий адрес | «Страница не найдена» |
+> Места для скриншотов:
+>
+> - `![Главная](docs/screenshots/home.png)`
+> - `![Каталог](docs/screenshots/catalog.png)`
+> - `![Карточка автомобиля](docs/screenshots/car-details.png)`
+> - `![Бронирование](docs/screenshots/booking.png)`
 
-## Установка и запуск
+## Архитектура
+
+```mermaid
+flowchart LR
+    Browser[React + TypeScript] -->|HTTP / JSON| Gin[Go + Gin API]
+    Gin --> Auth[Auth service]
+    Gin --> Booking[Booking service]
+    Gin --> Cars[Cars service]
+    Auth --> PG[(PostgreSQL)]
+    Booking --> PG
+    Cars --> PG
+    Gin --> Redis[(Redis)]
+```
+
+## Backend-архитектура
+
+```text
+handler -> service -> repository -> PostgreSQL
+```
+
+- `handler`: HTTP DTO и ответы.
+- `service`: расчёт цены, пересечение дат и auth-утилиты.
+- `repository`: параметризованные pgx-запросы.
+- `middleware`: CORS, recovery и структурированный лог HTTP-запроса.
+
+## ER-диаграмма
+
+```mermaid
+erDiagram
+    USERS ||--o{ BOOKINGS : creates
+    USERS ||--o{ FAVORITES : saves
+    USERS ||--o{ REVIEWS : writes
+    USERS ||--o{ REFRESH_TOKENS : owns
+    CARS ||--o{ BOOKINGS : has
+    CARS ||--o{ FAVORITES : saved_as
+    CARS ||--o{ REVIEWS : receives
+    BOOKINGS ||--o| REVIEWS : has
+
+    USERS {
+        bigint id PK
+        varchar email UK
+        text password_hash
+        varchar role
+    }
+    CARS {
+        bigint id PK
+        varchar brand
+        varchar model
+        bigint price_per_day
+        boolean available
+    }
+    BOOKINGS {
+        bigint id PK
+        bigint car_id FK
+        bigint user_id FK
+        date start_date
+        date end_date
+        varchar status
+    }
+```
+
+## Структура репозитория
+
+```text
+car-rental/
+  src/components/
+  src/pages/
+  src/services/
+  src/types/
+  src/hooks/
+backend/
+  cmd/api/
+  internal/domain/
+  internal/http/
+  internal/repository/
+  internal/service/
+  migrations/
+  docs/openapi.yaml
+docker-compose.yml
+Makefile
+.env.example
+```
+
+## Локальный запуск frontend
 
 ```bash
+cd car-rental
 npm install
 npm run dev
 ```
 
-Приложение откроется по адресу http://localhost:5173
+Frontend доступен по адресу `http://localhost:5173`.
 
-## Технологии
+## Локальный запуск backend
 
-- **React 19** + **Vite**
-- **React Router 7** — createBrowserRouter, Layout с Outlet, NavLink, useParams, useNavigate
-- Моковые данные (`src/data/cars.js`) — перед интеграцией с бэкендом
+Требуются Go и PostgreSQL:
 
-## Структура проекта
-
+```bash
+cd backend
+go mod tidy
+go test ./...
+go run ./cmd/api
 ```
-src/
-├── components/     # переиспользуемые компоненты
-│   ├── Layout.jsx      # макет: Header + Outlet + Footer
-│   ├── Header.jsx      # шапка с меню NavLink
-│   ├── Footer.jsx      # подвал
-│   ├── CarCard.jsx     # карточка авто в каталоге
-│   ├── BookingForm.jsx # форма бронирования
-│   ├── StatusBadge.jsx # бейдж статуса брони
-│   └── EmptyState.jsx  # заглушка «ничего не найдено»
-├── pages/          # страницы (по одной на маршрут)
-├── data/cars.js    # моковые данные автомобилей
-├── router.jsx      # конфигурация маршрутов
-├── main.jsx        # точка входа (RouterProvider)
-└── index.css       # базовые стили
-```****
+
+Health endpoint:
+
+```text
+GET http://localhost:8080/health
+```
+
+## Docker Compose
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Сервисы:
+
+| Сервис | Адрес |
+|---|---|
+| Frontend | `http://localhost:5173` |
+| Backend | `http://localhost:8080` |
+| PostgreSQL | `localhost:5432` |
+| Redis | `localhost:6379` |
+
+Docker в текущем рабочем окружении не установлен, поэтому Compose не запускался локально.
+
+## API
+
+OpenAPI-спецификация: [backend/docs/openapi.yaml](backend/docs/openapi.yaml).
+
+Основные routes:
+
+| Метод | Маршрут | Назначение |
+|---|---|---|
+| GET | `/health` | Состояние API |
+| POST | `/api/v1/auth/register` | Регистрация |
+| POST | `/api/v1/auth/login` | Вход |
+| GET | `/api/v1/cars` | Фильтрация и список автомобилей |
+| POST | `/api/v1/bookings` | Создание бронирования |
+
+## Тесты
+
+```bash
+cd backend
+go test ./...
+```
+
+Frontend:
+
+```bash
+cd car-rental
+npm run lint
+npm run build
+```
+
+## Безопасность
+
+- Пароли хешируются с bcrypt.
+- Refresh-токены сохраняются только в виде SHA-256 хеша.
+- JWT access-токены подписываются секретом из окружения.
+- SQL-запросы используют параметры pgx.
+- Валидация входных данных выполняется Gin DTO и SQL constraints.
+- Секреты не записываются в репозиторий.
