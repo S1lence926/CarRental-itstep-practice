@@ -147,6 +147,20 @@ backend/
   docs/openapi.yaml # OpenAPI 3.0
 ```
 
+## Деплой в Render
+
+В корне репозитория находится `render.yaml` для Render Blueprint. В Render
+создайте Blueprint из этого репозитория: конфигурация собирает API из
+`backend/Dockerfile`, публикует frontend как Static Site и создаёт PostgreSQL.
+Миграции и начальные данные применяются backend автоматически при запуске.
+
+Фронтенд получает адрес API из Render, а API разрешает запросы с домена
+фронтенда. Не создавайте один Docker-сервис из корня без Blueprint: Dockerfile
+расположены в подпроектах.
+
+В Blueprint для CORS задано `*`, так как у frontend и API разные адреса Render.
+Для production замените его в `render.yaml` на точный адрес frontend.
+
 ## API
 
 Полная спецификация: [backend/docs/openapi.yaml](backend/docs/openapi.yaml).

@@ -5,7 +5,11 @@ import type { Car, CarInput } from "../types/car";
 import type { AuthTokens } from "../types/auth";
 import { useAuthStore } from "../stores/authStore";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "";
+const configuredApiUrl = import.meta.env.VITE_API_URL ?? "";
+const API_URL =
+  configuredApiUrl && !configuredApiUrl.startsWith("http")
+    ? `https://${configuredApiUrl}`
+    : configuredApiUrl;
 const MOCKS_ENABLED = import.meta.env.VITE_ENABLE_MOCKS === "true";
 
 export class ApiRequestError extends Error {

@@ -16,6 +16,7 @@ import (
 	apihttp "carrental/backend/internal/http"
 	"carrental/backend/internal/repository"
 	"carrental/backend/internal/service"
+	"carrental/backend/migrations"
 )
 
 func main() {
@@ -34,6 +35,11 @@ func main() {
 		pool.Close()
 		cancelStartup()
 		log.Fatalf("connect to PostgreSQL: %v", err)
+	}
+	if err := migrations.Apply(startupContext, pool); err != nil {
+		pool.Close()
+		cancelStartup()
+		log.Fatalf("apply database migrations: %v", err)
 	}
 	cancelStartup()
 	defer pool.Close()
