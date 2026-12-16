@@ -154,9 +154,10 @@ backend/
 `backend/Dockerfile`, публикует frontend как Static Site и создаёт PostgreSQL.
 Миграции и начальные данные применяются backend автоматически при запуске.
 
-Фронтенд получает адрес API из Render, а API разрешает запросы с домена
-фронтенда. Не создавайте один Docker-сервис из корня без Blueprint: Dockerfile
-расположены в подпроектах.
+Корневой `Dockerfile` также позволяет Render собрать API, если Docker-сервис
+настроен на корень репозитория; он не разворачивает frontend и базу данных.
+Для полного стека используйте Blueprint. Фронтенд получает адрес API из
+Render, а API разрешает запросы с домена фронтенда.
 
 В Blueprint для CORS задано `*`, так как у frontend и API разные адреса Render.
 Для production замените его в `render.yaml` на точный адрес frontend.
