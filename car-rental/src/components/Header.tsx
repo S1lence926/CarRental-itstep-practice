@@ -2,7 +2,12 @@ import { NavLink, useNavigate } from "react-router";
 import { logoutSession } from "../services/api";
 import { useAuthStore } from "../stores/authStore";
 
-export default function Header() {
+type HeaderProps = {
+  isDarkTheme: boolean;
+  onToggleTheme: () => void;
+};
+
+export default function Header({ isDarkTheme, onToggleTheme }: HeaderProps) {
   const user = useAuthStore((state) => state.user);
   const refreshToken = useAuthStore((state) => state.refreshToken);
   const clearSession = useAuthStore((state) => state.clearSession);
@@ -37,21 +42,33 @@ export default function Header() {
           {user?.role === "admin" && <NavLink to="/admin" className={linkClass}>Админка</NavLink>}
           <NavLink to="/about" className={(state) => `${linkClass(state)} nav-about`}>О сервисе</NavLink>
         </nav>
-        {user ? (
-          <div className="header-account">
-            <NavLink to="/my-bookings" className="header-account-link">
-              <span className="account-avatar">{user.fullName.charAt(0).toUpperCase()}</span>
-              <span>{user.fullName}</span>
+        <div className="header-actions">
+          <button
+            className="theme-toggle"
+            type="button"
+            aria-label={isDarkTheme ? "Переключить на светлую тему" : "Переключить на тёмную тему"}
+            aria-pressed={isDarkTheme}
+            title={isDarkTheme ? "Светлая тема" : "Тёмная тема"}
+            onClick={onToggleTheme}
+          >
+            <span aria-hidden="true">{isDarkTheme ? "☀" : "☾"}</span>
+          </button>
+          {user ? (
+            <div className="header-account">
+              <NavLink to="/my-bookings" className="header-account-link">
+                <span className="account-avatar">{user.fullName.charAt(0).toUpperCase()}</span>
+                <span>{user.fullName}</span>
+              </NavLink>
+              <button className="header-logout" type="button" onClick={() => void handleLogout()}>
+                Выйти
+              </button>
+            </div>
+          ) : (
+            <NavLink to="/login" className="header-login">
+              Войти
             </NavLink>
-            <button className="header-logout" type="button" onClick={() => void handleLogout()}>
-              Выйти
-            </button>
-          </div>
-        ) : (
-          <NavLink to="/login" className="header-login">
-            Войти
-          </NavLink>
-        )}
+          )}
+        </div>
       </div>
     </header>
   );
