@@ -1,0 +1,13 @@
+# Build artifacts
+node_modules
+dist
+dist-ssr
+*.tsbuildinfo
+
+# Local env and editor files
+.env
+.env.*
+!.env.example
+.vscode
+.idea
+*.log

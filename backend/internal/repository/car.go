@@ -3,12 +3,16 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"carrental/backend/internal/domain"
 )
+
+var ErrCarInUse = errors.New("car has bookings and cannot be deleted")
 
 type CarRepository struct {
 	pool *pgxpool.Pool
@@ -132,6 +136,10 @@ func (repository *CarRepository) Update(ctx context.Context, carID int64, car do
 func (repository *CarRepository) Delete(ctx context.Context, carID int64) error {
 	result, err := repository.pool.Exec(ctx, `DELETE FROM cars WHERE id=$1`, carID)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return ErrCarInUse
+		}
 		return err
 	}
 	if result.RowsAffected() == 0 {

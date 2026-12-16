@@ -18,5 +18,7 @@ export interface Car {
   description: string;
   images: string[];
   features: string[];
-  blockedDates: string[];
+  blockedDates?: string[];
 }
+
+export type CarInput = Omit<Car, "id" | "blockedDates">;

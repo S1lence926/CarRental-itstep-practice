@@ -1,32 +1,86 @@
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Car } from "../types/car";
-import { useState } from "react";
-import { toggleFavorite } from "../services/api";
+import { FALLBACK_CAR_IMAGE } from "../data/cars";
+import { getFavorites, toggleFavorite } from "../services/api";
+import { useAuthStore } from "../stores/authStore";
 
 interface CarCardProps {
   car: Car;
 }
 
 export default function CarCard({ car }: CarCardProps) {
-  const image = car.images[0];
-  const [favorite, setFavorite] = useState(() =>
-    (JSON.parse(window.localStorage.getItem("carrental-favorites") ?? "[]") as number[]).includes(car.id),
-  );
-  const handleFavorite = async () => {
-    const next = !favorite;
-    setFavorite(next);
-    await toggleFavorite(car.id, next);
+  const user = useAuthStore((state) => state.user);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const queryClient = useQueryClient();
+  const favorites = useQuery({
+    queryKey: ["favorites"],
+    queryFn: getFavorites,
+    enabled: Boolean(user),
+  });
+  const favorite = Boolean(user) && (favorites.data ?? []).includes(car.id);
+
+  const mutation = useMutation({
+    mutationFn: (next: boolean) => toggleFavorite(car.id, next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: ["favorites"] });
+      const previous = queryClient.getQueryData<number[]>(["favorites"]) ?? [];
+      const optimistic = next
+        ? [...new Set([...previous, car.id])]
+        : previous.filter((id) => id !== car.id);
+      queryClient.setQueryData(["favorites"], optimistic);
+      return { previous };
+    },
+    onError: (_error, _next, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(["favorites"], context.previous);
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["favorites"] }),
+  });
+
+  const handleFavorite = () => {
+    if (!user) {
+      navigate("/login", {
+        state: { from: `${location.pathname}${location.search}` },
+      });
+      return;
+    }
+    mutation.mutate(!favorite);
   };
 
   return (
     <article className="card">
-      <Link to={`/cars/${car.id}`} className="card-image-wrap" aria-label={`Подробнее о ${car.brand} ${car.model}`}>
-        <img className="card-image" src={image} alt={`${car.brand} ${car.model}`} />
-        <span className="card-class">{car.carClass}</span>
-        <button className={`favorite-button ${favorite ? "active" : ""}`} type="button" onClick={(event) => { event.preventDefault(); void handleFavorite(); }} aria-label="Избранное">♥</button>
-        {!car.available && <span className="availability unavailable">Занят</span>}
-        {car.available && <span className="availability">Свободен</span>}
-      </Link>
+      <div className="card-media">
+        <Link to={`/cars/${car.id}`} className="card-image-wrap" aria-label={`Подробнее о ${car.brand} ${car.model}`}>
+          <img
+            className="card-image"
+            src={car.images[0] ?? FALLBACK_CAR_IMAGE}
+            alt={`${car.brand} ${car.model}`}
+            loading="lazy"
+            onError={(event) => {
+              if (event.currentTarget.src !== FALLBACK_CAR_IMAGE) {
+                event.currentTarget.src = FALLBACK_CAR_IMAGE;
+              }
+            }}
+          />
+          <span className="card-class">{car.carClass}</span>
+          <span className={`availability ${car.available ? "" : "unavailable"}`}>
+            {car.available ? "Свободен" : "Занят"}
+          </span>
+        </Link>
+        <button
+          className={`favorite-button ${favorite ? "active" : ""}`}
+          type="button"
+          onClick={handleFavorite}
+          aria-label={favorite ? "Убрать из избранного" : "Добавить в избранное"}
+          aria-pressed={favorite}
+          title={user ? undefined : "Войдите, чтобы сохранить автомобиль"}
+        >
+          ♥
+        </button>
+      </div>
       <div className="card-body">
         <div className="card-heading">
           <div>
@@ -39,7 +93,7 @@ export default function CarCard({ car }: CarCardProps) {
           <span>{car.year}</span>
           <span>{car.transmission}</span>
           <span>{car.fuel}</span>
-          <span>{car.seats} места</span>
+          <span>{car.seats} мест</span>
         </div>
         <div className="card-footer">
           <p className="card-price">

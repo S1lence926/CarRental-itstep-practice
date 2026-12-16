@@ -1,10 +1,26 @@
-import { NavLink } from "react-router";
+import { NavLink, useNavigate } from "react-router";
+import { logoutSession } from "../services/api";
 import { useAuthStore } from "../stores/authStore";
 
 export default function Header() {
   const user = useAuthStore((state) => state.user);
+  const refreshToken = useAuthStore((state) => state.refreshToken);
+  const clearSession = useAuthStore((state) => state.clearSession);
+  const navigate = useNavigate();
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? "nav-link active" : "nav-link";
+
+  const handleLogout = async () => {
+    if (refreshToken) {
+      try {
+        await logoutSession(refreshToken);
+      } catch {
+        // Local logout must still work when the API is offline.
+      }
+    }
+    clearSession();
+    navigate("/", { replace: true });
+  };
 
   return (
     <header className="header">
@@ -14,20 +30,26 @@ export default function Header() {
           <span>CarRental</span>
         </NavLink>
         <nav className="main-nav" aria-label="Основная навигация">
-          <NavLink to="/" end className={linkClass}>Главная</NavLink>
+          <NavLink to="/" end className={(state) => `${linkClass(state)} nav-home`}>Главная</NavLink>
           <NavLink to="/cars" className={linkClass}>Каталог</NavLink>
           <NavLink to="/my-bookings" className={linkClass}>Мои бронирования</NavLink>
-          <NavLink to="/about" className={linkClass}>О сервисе</NavLink>
+          <NavLink to="/favorites" className={linkClass}>Избранное</NavLink>
+          {user?.role === "admin" && <NavLink to="/admin" className={linkClass}>Админка</NavLink>}
+          <NavLink to="/about" className={(state) => `${linkClass(state)} nav-about`}>О сервисе</NavLink>
         </nav>
         {user ? (
-          <NavLink to="/my-bookings" className="header-account">
-            <span className="account-avatar">{user.fullName.charAt(0).toUpperCase()}</span>
-            <span>{user.fullName}</span>
-          </NavLink>
+          <div className="header-account">
+            <NavLink to="/my-bookings" className="header-account-link">
+              <span className="account-avatar">{user.fullName.charAt(0).toUpperCase()}</span>
+              <span>{user.fullName}</span>
+            </NavLink>
+            <button className="header-logout" type="button" onClick={() => void handleLogout()}>
+              Выйти
+            </button>
+          </div>
         ) : (
-          <NavLink to="/login" className="header-account">
-            <span className="account-avatar">В</span>
-            <span>Войти</span>
+          <NavLink to="/login" className="header-login">
+            Войти
           </NavLink>
         )}
       </div>

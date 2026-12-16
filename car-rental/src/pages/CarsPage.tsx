@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import CarList from "../components/CarList";
-import { cars, carClasses } from "../data/cars";
-import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useQuery } from "@tanstack/react-query";
+import CarList from "../components/CarList";
+import EmptyState from "../components/EmptyState";
+import { carClasses } from "../data/cars";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { getCars } from "../services/api";
 import type { Car, Transmission } from "../types/car";
 
@@ -21,9 +22,9 @@ function sortCars(list: Car[], sort: SortOption): Car[] {
 }
 
 export default function CarsPage() {
-  const { data: carsData = cars } = useQuery({
+  const { data: carsData = [], isLoading, error } = useQuery({
     queryKey: ["cars"],
-    queryFn: getCars,
+    queryFn: () => getCars(),
   });
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
@@ -32,11 +33,23 @@ export default function CarsPage() {
   const [brand, setBrand] = useState(searchParams.get("brand") ?? "all");
   const [transmission, setTransmission] = useState(searchParams.get("transmission") ?? "all");
   const [seats, setSeats] = useState(searchParams.get("seats") ?? "all");
-  const [maxPrice, setMaxPrice] = useState(Number(searchParams.get("maxPrice") ?? 52000));
+  const [maxPrice, setMaxPrice] = useState<number | null>(() => {
+    const value = Number(searchParams.get("maxPrice"));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  });
   const [sort, setSort] = useState<SortOption>(
     (searchParams.get("sort") as SortOption | null) ?? "default",
   );
-  const [page, setPage] = useState(Number(searchParams.get("page") ?? 1));
+  const initialPage = Number(searchParams.get("page") ?? 1);
+  const [page, setPage] = useState(
+    Number.isInteger(initialPage) && initialPage > 0 ? initialPage : 1,
+  );
+
+  const priceCeiling = useMemo(
+    () => Math.max(10_000, ...carsData.map((car) => car.pricePerDay)),
+    [carsData],
+  );
+  const selectedMaxPrice = Math.min(maxPrice ?? priceCeiling, priceCeiling);
 
   const brands = useMemo(
     () => [...new Set(carsData.map((car) => car.brand))].sort((a, b) => a.localeCompare(b)),
@@ -51,9 +64,9 @@ export default function CarsPage() {
       .filter((car) => brand === "all" || car.brand === brand)
       .filter((car) => transmission === "all" || car.transmission === transmission)
       .filter((car) => seats === "all" || car.seats >= Number(seats))
-      .filter((car) => car.pricePerDay <= maxPrice);
+      .filter((car) => car.pricePerDay <= selectedMaxPrice);
     return sortCars(filtered, sort);
-  }, [brand, carClass, carsData, debouncedQuery, maxPrice, seats, sort, transmission]);
+  }, [brand, carClass, carsData, debouncedQuery, seats, selectedMaxPrice, sort, transmission]);
 
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
@@ -66,11 +79,11 @@ export default function CarsPage() {
     if (brand !== "all") params.set("brand", brand);
     if (transmission !== "all") params.set("transmission", transmission);
     if (seats !== "all") params.set("seats", seats);
-    if (maxPrice < 52000) params.set("maxPrice", String(maxPrice));
+    if (selectedMaxPrice < priceCeiling) params.set("maxPrice", String(selectedMaxPrice));
     if (sort !== "default") params.set("sort", sort);
     if (safePage > 1) params.set("page", String(safePage));
     setSearchParams(params, { replace: true });
-  }, [brand, carClass, debouncedQuery, maxPrice, safePage, seats, sort, setSearchParams, transmission]);
+  }, [brand, carClass, debouncedQuery, priceCeiling, safePage, seats, selectedMaxPrice, sort, setSearchParams, transmission]);
 
   const handleReset = () => {
     setQuery("");
@@ -78,7 +91,7 @@ export default function CarsPage() {
     setBrand("all");
     setTransmission("all");
     setSeats("all");
-    setMaxPrice(52000);
+    setMaxPrice(null);
     setSort("default");
     setPage(1);
   };
@@ -88,7 +101,7 @@ export default function CarsPage() {
       <div className="page-heading">
         <div>
           <h1>Каталог автомобилей</h1>
-          <p>Найдено автомобилей: {visible.length}</p>
+          <p>{isLoading ? "Загружаем каталог..." : `Найдено автомобилей: ${visible.length}`}</p>
         </div>
       </div>
 
@@ -134,13 +147,13 @@ export default function CarsPage() {
           </select>
         </label>
         <label className="price-control">
-          <span>До {maxPrice.toLocaleString("ru-RU")} ₸ / сутки</span>
+          <span>До {selectedMaxPrice.toLocaleString("ru-RU")} ₸ / сутки</span>
           <input
             type="range"
-            min="7000"
-            max="52000"
+            min="5000"
+            max={priceCeiling}
             step="1000"
-            value={maxPrice}
+            value={selectedMaxPrice}
             onChange={(event) => { setMaxPrice(Number(event.target.value)); setPage(1); }}
           />
         </label>
@@ -157,7 +170,13 @@ export default function CarsPage() {
         <button className="btn btn-secondary reset-filter" type="button" onClick={handleReset}>Сбросить</button>
       </div>
 
-      <CarList cars={paginated} />
+      {isLoading && <EmptyState text="Загружаем автомобили..." />}
+      {error && !isLoading && (
+        <p className="error" role="alert">
+          Не удалось загрузить каталог. Проверьте соединение с backend.
+        </p>
+      )}
+      {!isLoading && !error && <CarList cars={paginated} />}
 
       {pageCount > 1 && (
         <nav className="pagination" aria-label="Страницы каталога">

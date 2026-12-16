@@ -1,7 +1,16 @@
+-- Demo credentials:
+--   admin@carrental.kz / admin12345
+--   alex@example.kz  / demo12345
+--   maya@example.kz  / demo12345
 INSERT INTO users (email, password_hash, full_name, phone, role) VALUES
-    ('admin@carrental.kz', '$2a$10$developmentplaceholderhashonly', 'Администратор', '+77000000001', 'admin'),
-    ('alex@example.kz', '$2a$10$developmentplaceholderhashonly', 'Алексей Иванов', '+77001234567', 'user'),
-    ('maya@example.kz', '$2a$10$developmentplaceholderhashonly', 'Мая Садыкова', '+77007654321', 'user');
+    ('admin@carrental.kz', '$2a$10$gexXKsuMt5riTBq/.oRqZe.DyzBeGsMXH0LWu1PNizgrryzr9Gsmq', 'Администратор', '+77000000001', 'admin'),
+    ('alex@example.kz', '$2a$10$PVDfMI1mhQq62tfhGtXjD.cIUh8s69.vBtA99Ra63uFwhFhkKFTVK', 'Алексей Иванов', '+77001234567', 'user'),
+    ('maya@example.kz', '$2a$10$PVDfMI1mhQq62tfhGtXjD.cIUh8s69.vBtA99Ra63uFwhFhkKFTVK', 'Мая Садыкова', '+77007654321', 'user')
+ON CONFLICT (email) DO UPDATE SET
+    password_hash = EXCLUDED.password_hash,
+    full_name = EXCLUDED.full_name,
+    phone = EXCLUDED.phone,
+    role = EXCLUDED.role;
 
 INSERT INTO cars
 (brand, model, car_class, year, transmission, fuel, seats, price_per_day, rating, review_count, available, description, images, features)
@@ -27,5 +36,5 @@ VALUES
 
 INSERT INTO bookings (car_id, user_id, start_date, end_date, total, status, extras)
 VALUES
-(1,2,'2026-12-12','2026-12-14',59000,'confirmed','{"gps":true,"insurance":true}'),
-(2,3,'2026-12-20','2026-12-22',31500,'pending','{"childSeat":true}');
+(1,2,CURRENT_DATE - 4,CURRENT_DATE - 2,57500,'completed','{"gps":true,"insurance":true}'),
+(2,3,CURRENT_DATE + 4,CURRENT_DATE + 6,30000,'pending','{"childSeat":true}');

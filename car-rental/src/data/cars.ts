@@ -1,5 +1,8 @@
 import type { Car, CarClass } from "../types/car";
 
+export const FALLBACK_CAR_IMAGE =
+  "https://images.unsplash.com/photo-1494976388531-d1058494cdd8?auto=format&fit=crop&w=1200&q=75";
+
 export const cars: Car[] = [
   {
     id: 1, brand: "Toyota", model: "Camry", carClass: "премиум", year: 2024,
@@ -115,7 +118,3 @@ export const cars: Car[] = [
 ];
 
 export const carClasses: CarClass[] = ["эконом", "SUV", "премиум", "электро"];
-
-export function getCarById(id: number): Car | undefined {
-  return cars.find((car) => car.id === id);
-}

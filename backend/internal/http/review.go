@@ -1,6 +1,7 @@
 package http
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -12,7 +13,7 @@ import (
 
 type CreateReviewRequest struct {
 	BookingID int64  `json:"bookingId" binding:"required"`
-	Rating    int    `json:"rating" binding:"required"`
+	Rating    int    `json:"rating" binding:"required,gte=1,lte=5"`
 	Comment   string `json:"comment" binding:"max=2000"`
 }
 
@@ -47,7 +48,15 @@ func (handler *ReviewHandler) Create(c *gin.Context) {
 	user := c.MustGet(currentUserKey).(domain.User)
 	review, err := handler.reviews.Create(c.Request.Context(), user.ID, request.BookingID, request.Rating, request.Comment)
 	if err != nil {
-		c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error(), Code: "REVIEW_NOT_ALLOWED"})
+		if errors.Is(err, repository.ErrReviewNotAllowed) {
+			c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error(), Code: "REVIEW_NOT_ALLOWED"})
+			return
+		}
+		if errors.Is(err, repository.ErrReviewExists) {
+			c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error(), Code: "REVIEW_EXISTS"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "could not create review", Code: "INTERNAL_ERROR"})
 		return
 	}
 	c.JSON(http.StatusCreated, review)
