@@ -1,16 +1,52 @@
-# React + Vite
+# CarRental Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 + TypeScript + Vite. Работает с Go API; демо-режим с локальными
+данными включается только через `VITE_ENABLE_MOCKS=true`.
 
-Currently, two official plugins are available:
+## Запуск
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm ci
+npm run dev
+```
 
-## React Compiler
+Vite проксирует `/api` на `http://localhost:8080`. Если backend недоступен,
+приложение покажет ошибку, а не подменит данные молча.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Демо без backend
 
-## Expanding the Oxlint configuration
+Создайте `.env.local`:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```dotenv
+VITE_ENABLE_MOCKS=true
+```
+
+В этом режиме каталог, бронирования и избранное хранятся локально в браузере.
+Авторизация, админка и отзывы требуют реального API.
+
+## Переменные
+
+| Переменная | По умолчанию | Описание |
+|---|---|---|
+| `VITE_API_URL` | пусто | Базовый URL API; пусто = same-origin / Vite proxy |
+| `VITE_ENABLE_MOCKS` | `false` | Локальные демо-данные при ошибках API |
+
+## Скрипты
+
+```bash
+npm run dev      # dev-сервер
+npm run lint     # oxlint
+npm run build    # tsc -b && vite build
+npm run preview  # preview production-сборки
+```
+
+## Структура
+
+```text
+src/components/  # Header, CarCard, формы, маршрутные guard'ы
+src/pages/       # Home, Cars, CarDetails, Booking, MyBookings, Favorites, Admin, Auth
+src/services/    # api.ts: fetch, refresh 401, ApiRequestError, mock-режим
+src/stores/      # Zustand auth-store с persist
+src/types/       # доменные типы
+src/utils/       # форматирование дат и денег
+```

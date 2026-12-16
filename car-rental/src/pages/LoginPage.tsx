@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { login } from "../services/api";
+import { ApiRequestError, login } from "../services/api";
 import { useAuthStore } from "../stores/authStore";
 
 export default function LoginPage() {
@@ -21,8 +21,12 @@ export default function LoginPage() {
       setSession(session);
       const state = location.state as { from?: string } | null;
       navigate(state?.from ?? "/my-bookings", { replace: true });
-    } catch {
-      setError("Не удалось войти. Проверьте адрес электронной почты и пароль.");
+    } catch (requestError) {
+      if (requestError instanceof ApiRequestError && requestError.code === "NETWORK_ERROR") {
+        setError("Сервер недоступен. Проверьте, что backend запущен.");
+      } else {
+        setError("Не удалось войти. Проверьте адрес электронной почты и пароль.");
+      }
     } finally {
       setLoading(false);
     }
@@ -34,11 +38,12 @@ export default function LoginPage() {
         <span className="brand-mark">C</span>
         <h1>Вход в аккаунт</h1>
         <p>Управляйте бронированиями и избранными автомобилями.</p>
-        <label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-        <label>Пароль<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+        <label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /></label>
+        <label>Пароль<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn" type="submit" disabled={loading}>{loading ? "Входим..." : "Войти"}</button>
         <p>Нет аккаунта? <Link to="/register">Зарегистрироваться</Link></p>
+        <p className="auth-hint">Демо: admin@carrental.kz / admin12345 · alex@example.kz / demo12345</p>
       </form>
     </section>
   );

@@ -1,10 +1,22 @@
-import { Navigate, Outlet } from "react-router";
+import { Navigate, Outlet, useLocation } from "react-router";
 import { useAuthStore } from "../stores/authStore";
-import ProtectedRoute from "./ProtectedRoute";
 
 export default function AdminRoute() {
   const user = useAuthStore((state) => state.user);
-  if (!user) return <ProtectedRoute />;
-  if (user.role !== "admin") return <Navigate to="/my-bookings" replace />;
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const location = useLocation();
+
+  if (!accessToken || !user) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
+  }
+  if (user.role !== "admin") {
+    return <Navigate to="/my-bookings" replace />;
+  }
   return <Outlet />;
 }

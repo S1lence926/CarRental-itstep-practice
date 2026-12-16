@@ -15,6 +15,7 @@ import (
 
 	apihttp "carrental/backend/internal/http"
 	"carrental/backend/internal/repository"
+	"carrental/backend/internal/service"
 )
 
 func main() {
@@ -37,13 +38,18 @@ func main() {
 	cancelStartup()
 	defer pool.Close()
 
+	if err := service.ValidateJWTSecret(); err != nil {
+		log.Fatalf("validate JWT configuration: %v", err)
+	}
+
 	if os.Getenv("GIN_MODE") == "" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	router := gin.New()
 	router.Use(gin.Recovery(), apihttp.LoggerMiddleware())
 	router.Use(apihttp.CorsMiddleware(envOrDefault("CORS_ORIGIN", "http://localhost:5173")))
-	router.GET("/health", apihttp.HealthHandler)
+	router.Use(apihttp.BodyLimitMiddleware(1 << 20))
+	router.GET("/health", apihttp.HealthHandler(pool))
 
 	users := repository.NewUserRepository(pool)
 	cars := repository.NewCarRepository(pool)
@@ -56,7 +62,7 @@ func main() {
 	bookingHandler := apihttp.NewBookingHandler(bookings)
 	favoriteHandler := apihttp.NewFavoriteHandler(favorites)
 	reviewHandler := apihttp.NewReviewHandler(reviews)
-	adminHandler := apihttp.NewAdminHandler(pool)
+	adminHandler := apihttp.NewAdminHandler(pool, bookings)
 
 	api := router.Group("/api/v1")
 	auth := api.Group("/auth")
@@ -68,6 +74,7 @@ func main() {
 
 	api.GET("/cars", carHandler.List)
 	api.GET("/cars/:id", carHandler.Get)
+	api.GET("/cars/:id/availability", bookingHandler.Availability)
 	api.GET("/cars/:id/reviews", reviewHandler.List)
 
 	protected := api.Group("")
@@ -83,11 +90,20 @@ func main() {
 	admin := protected.Group("/admin")
 	admin.Use(apihttp.AdminMiddleware())
 	admin.GET("/stats", adminHandler.Stats)
+	admin.GET("/bookings", adminHandler.ListBookings)
+	admin.PATCH("/bookings/:id/status", adminHandler.UpdateBookingStatus)
+	admin.POST("/cars", carHandler.Create)
+	admin.PUT("/cars/:id", carHandler.Update)
+	admin.DELETE("/cars/:id", carHandler.Delete)
 
 	server := &http.Server{
 		Addr:              envOrDefault("HTTP_ADDR", ":8080"),
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 
 	serverErrors := make(chan error, 1)

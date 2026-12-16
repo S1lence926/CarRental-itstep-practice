@@ -1,10 +1,12 @@
-import { cars } from "../data/cars";
-import type { Booking } from "../types/booking";
-import type { Car } from "../types/car";
+import { cars as mockCars } from "../data/cars";
+import { extrasTotal } from "../data/extras";
+import type { Booking, BookingStatus, CreateBookingPayload } from "../types/booking";
+import type { Car, CarInput } from "../types/car";
 import type { AuthTokens } from "../types/auth";
 import { useAuthStore } from "../stores/authStore";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
+const MOCKS_ENABLED = import.meta.env.VITE_ENABLE_MOCKS === "true";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -17,92 +19,220 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(useAuthStore.getState().accessToken
-        ? { Authorization: `Bearer ${useAuthStore.getState().accessToken}` }
-        : {}),
-      ...init?.headers,
-    },
-  });
-  if (!response.ok) {
-    const error = (await response.json()) as { error?: string; code?: string };
-    throw new ApiRequestError(
-      response.status,
-      error.code ?? "API_ERROR",
-      error.error ?? `API request failed: ${response.status}`,
-    );
+async function parseBody<T>(response: Response): Promise<T> {
+  if (response.status === 204 || response.status === 205) {
+    return undefined as T;
   }
-  return response.json() as Promise<T>;
+  const text = await response.text();
+  if (!text) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
 }
 
-const delay = async (milliseconds = 180): Promise<void> =>
-  new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+let refreshPromise: Promise<string | null> | null = null;
 
-export async function getCars(): Promise<Car[]> {
-  try {
-    const response = await fetchJson<{ items: Car[] }>("/api/v1/cars");
-    return response.items;
-  } catch {
-    await delay();
+async function refreshAccessToken(): Promise<string | null> {
+  const { refreshToken, setSession, clearSession } = useAuthStore.getState();
+  if (!refreshToken) {
+    return null;
   }
-  return cars;
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken }),
+        });
+        if (!response.ok) {
+          clearSession();
+          return null;
+        }
+        const session = await parseBody<AuthTokens>(response);
+        if (!session?.accessToken || !session.refreshToken) {
+          clearSession();
+          return null;
+        }
+        setSession(session);
+        return session.accessToken;
+      } catch {
+        clearSession();
+        return null;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+  }
+  return refreshPromise;
+}
+
+async function request<T>(path: string, init?: RequestInit, allowRefresh = true): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (init?.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  const token = useAuthStore.getState().accessToken;
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  } catch {
+    throw new ApiRequestError(0, "NETWORK_ERROR", "Не удалось связаться с сервером");
+  }
+
+  if (
+    response.status === 401 &&
+    allowRefresh &&
+    !path.startsWith("/api/v1/auth/") &&
+    useAuthStore.getState().refreshToken
+  ) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      return request<T>(path, init, false);
+    }
+  }
+
+  if (!response.ok) {
+    let payload: { error?: string; code?: string } | undefined;
+    try {
+      payload = await parseBody<{ error?: string; code?: string }>(response);
+    } catch {
+      payload = undefined;
+    }
+    throw new ApiRequestError(
+      response.status,
+      payload?.code ?? "API_ERROR",
+      payload?.error ?? `API request failed: ${response.status}`,
+    );
+  }
+
+  return parseBody<T>(response);
+}
+
+function withMockFallback<T>(error: unknown, fallback: () => T): T {
+  if (!MOCKS_ENABLED) {
+    throw error;
+  }
+  console.warn("CarRental API is unavailable, using local demo data.", error);
+  return fallback();
+}
+
+export interface CarFilters {
+  q?: string;
+  brand?: string;
+  carClass?: string;
+  transmission?: string;
+  seats?: number;
+  maxPrice?: number;
+}
+
+export async function getCars(filters: CarFilters = {}): Promise<Car[]> {
+  const query = new URLSearchParams();
+  if (filters.q) query.set("q", filters.q);
+  if (filters.brand) query.set("brand", filters.brand);
+  if (filters.carClass) query.set("class", filters.carClass);
+  if (filters.transmission) query.set("transmission", filters.transmission);
+  if (filters.seats) query.set("seats", String(filters.seats));
+  if (filters.maxPrice) query.set("maxPrice", String(filters.maxPrice));
+  const queryString = query.toString();
+  const suffix = queryString ? `?${queryString}` : "";
+
+  try {
+    const response = await request<{ items: Car[] }>(`/api/v1/cars${suffix}`);
+    return response.items;
+  } catch (error) {
+    return withMockFallback(error, () => mockCars);
+  }
 }
 
 export async function getCarById(id: number): Promise<Car | undefined> {
-  await delay();
-  return cars.find((car) => car.id === id);
+  try {
+    return await request<Car>(`/api/v1/cars/${id}`);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) {
+      return undefined;
+    }
+    return withMockFallback(error, () => mockCars.find((car) => car.id === id));
+  }
+}
+
+export async function getCarAvailability(carId: number, from?: string, to?: string): Promise<string[]> {
+  const query = new URLSearchParams();
+  if (from) query.set("from", from);
+  if (to) query.set("to", to);
+  const queryString = query.toString();
+  const suffix = queryString ? `?${queryString}` : "";
+  try {
+    const response = await request<{ bookedDates: string[] }>(
+      `/api/v1/cars/${carId}/availability${suffix}`,
+    );
+    return response.bookedDates;
+  } catch (error) {
+    return withMockFallback(
+      error,
+      () => mockCars.find((car) => car.id === carId)?.blockedDates ?? [],
+    );
+  }
+}
+
+function readLocalBookings(): Booking[] {
+  try {
+    const saved = window.localStorage.getItem("carrental-bookings");
+    return saved ? (JSON.parse(saved) as Booking[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalBookings(bookings: Booking[]): void {
+  window.localStorage.setItem("carrental-bookings", JSON.stringify(bookings));
 }
 
 export async function getBookings(): Promise<Booking[]> {
   try {
-    const response = await fetchJson<{ items: Booking[] }>("/api/v1/bookings");
+    const response = await request<{ items: Booking[] }>("/api/v1/bookings");
     return response.items;
-  } catch {
-    // Local fallback keeps the MVP usable without a running backend.
+  } catch (error) {
+    return withMockFallback(error, readLocalBookings);
   }
-  await delay();
-  const saved = window.localStorage.getItem("carrental-bookings");
-  if (saved) {
-    return JSON.parse(saved) as Booking[];
-  }
-
-  return [
-    {
-      id: 1,
-      carId: 1,
-      carName: "Toyota Camry",
-      startDate: "2026-12-12",
-      endDate: "2026-12-14",
-      total: 36000,
-      status: "active",
-      extras: { childSeat: false, gps: true, insurance: true, fullTank: false },
-    },
-  ];
 }
 
-export async function saveBooking(booking: Booking): Promise<Booking> {
+export async function saveBooking(payload: CreateBookingPayload): Promise<Booking> {
   try {
-    return await fetchJson<Booking>("/api/v1/bookings", {
+    return await request<Booking>("/api/v1/bookings", {
       method: "POST",
-      body: JSON.stringify({
-        carId: booking.carId,
-        startDate: booking.startDate,
-        endDate: booking.endDate,
-        extras: booking.extras,
-      }),
+      body: JSON.stringify(payload),
     });
-  } catch {
-    // Local fallback for standalone frontend development.
+  } catch (error) {
+    return withMockFallback(error, () => {
+      const car = mockCars.find((item) => item.id === payload.carId);
+      if (!car) {
+        throw error;
+      }
+      const booking: Booking = {
+        id: Date.now(),
+        carId: car.id,
+        carName: `${car.brand} ${car.model}`,
+        startDate: payload.startDate,
+        endDate: payload.endDate,
+        total: car.pricePerDay * rentalDays(payload.startDate, payload.endDate) + extrasTotal(payload.extras),
+        status: "pending",
+        extras: payload.extras,
+      };
+      writeLocalBookings([...readLocalBookings(), booking]);
+      return booking;
+    });
   }
-  await delay();
-  const bookings = await getBookings();
-  const next = [...bookings, booking];
-  window.localStorage.setItem("carrental-bookings", JSON.stringify(next));
-  return booking;
+}
+
+function rentalDays(startDate: string, endDate: string): number {
+  const start = new Date(`${startDate}T00:00:00`).getTime();
+  const end = new Date(`${endDate}T00:00:00`).getTime();
+  return end >= start ? Math.floor((end - start) / 86_400_000) + 1 : 0;
 }
 
 export interface LoginPayload {
@@ -118,28 +248,28 @@ export interface RegisterPayload {
 }
 
 export async function login(payload: LoginPayload): Promise<AuthTokens> {
-  return fetchJson<AuthTokens>("/api/v1/auth/login", {
+  return request<AuthTokens>("/api/v1/auth/login", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-export async function register(payload: RegisterPayload): Promise<{ user: AuthTokens["user"] }> {
-  return fetchJson<{ user: AuthTokens["user"] }>("/api/v1/auth/register", {
+export async function register(payload: RegisterPayload): Promise<AuthTokens> {
+  return request<AuthTokens>("/api/v1/auth/register", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
 export async function refreshSession(refreshToken: string): Promise<AuthTokens> {
-  return fetchJson<AuthTokens>("/api/v1/auth/refresh", {
+  return request<AuthTokens>("/api/v1/auth/refresh", {
     method: "POST",
     body: JSON.stringify({ refreshToken }),
   });
 }
 
 export async function logoutSession(refreshToken: string): Promise<void> {
-  await fetchJson<null>("/api/v1/auth/logout", {
+  await request<void>("/api/v1/auth/logout", {
     method: "POST",
     body: JSON.stringify({ refreshToken }),
   });
@@ -147,33 +277,62 @@ export async function logoutSession(refreshToken: string): Promise<void> {
 
 export async function cancelBooking(bookingId: number): Promise<void> {
   try {
-    await fetchJson<null>(`/api/v1/bookings/${bookingId}/cancel`, {
-      method: "PATCH",
-    });
-  } catch {
-    const saved = window.localStorage.getItem("carrental-bookings");
-    if (!saved) {
-      throw new Error("BOOKING_NOT_FOUND");
+    await request<void>(`/api/v1/bookings/${bookingId}/cancel`, { method: "PATCH" });
+  } catch (error) {
+    if (!MOCKS_ENABLED) {
+      throw error;
     }
-    const bookings = JSON.parse(saved) as Booking[];
-    const next = bookings.map((booking) =>
-      booking.id === bookingId ? { ...booking, status: "cancelled" as const } : booking,
+  }
+  if (MOCKS_ENABLED) {
+    const bookings = readLocalBookings();
+    if (!bookings.some((booking) => booking.id === bookingId)) {
+      throw new ApiRequestError(404, "BOOKING_NOT_FOUND", "Бронирование не найдено");
+    }
+    writeLocalBookings(
+      bookings.map((booking) =>
+        booking.id === bookingId ? { ...booking, status: "cancelled" as const } : booking,
+      ),
     );
-    window.localStorage.setItem("carrental-bookings", JSON.stringify(next));
+  }
+}
+
+export async function getFavorites(): Promise<number[]> {
+  try {
+    const response = await request<{ items: number[] }>("/api/v1/favorites");
+    return response.items;
+  } catch (error) {
+    return withMockFallback(error, () => {
+      try {
+        return JSON.parse(window.localStorage.getItem("carrental-favorites") ?? "[]") as number[];
+      } catch {
+        return [];
+      }
+    });
   }
 }
 
 export async function toggleFavorite(carId: number, favorite: boolean): Promise<void> {
-  const key = "carrental-favorites";
-  const saved = JSON.parse(window.localStorage.getItem(key) ?? "[]") as number[];
-  const next = favorite
-    ? [...new Set([...saved, carId])]
-    : saved.filter((id) => id !== carId);
-  window.localStorage.setItem(key, JSON.stringify(next));
-
-  await fetchJson<null>(`/api/v1/favorites/${carId}`, {
-    method: favorite ? "POST" : "DELETE",
-  });
+  try {
+    await request<void>(`/api/v1/favorites/${carId}`, {
+      method: favorite ? "POST" : "DELETE",
+    });
+  } catch (error) {
+    if (!MOCKS_ENABLED) {
+      throw error;
+    }
+  }
+  if (MOCKS_ENABLED) {
+    let saved: number[] = [];
+    try {
+      saved = JSON.parse(window.localStorage.getItem("carrental-favorites") ?? "[]") as number[];
+    } catch {
+      saved = [];
+    }
+    const next = favorite
+      ? [...new Set([...saved, carId])]
+      : saved.filter((id) => id !== carId);
+    window.localStorage.setItem("carrental-favorites", JSON.stringify(next));
+  }
 }
 
 export interface CarReview {
@@ -186,11 +345,60 @@ export interface CarReview {
 
 export async function getCarReviews(carId: number): Promise<CarReview[]> {
   try {
-    const response = await fetchJson<{ items: CarReview[] }>(`/api/v1/cars/${carId}/reviews`);
+    const response = await request<{ items: CarReview[] }>(`/api/v1/cars/${carId}/reviews`);
     return response.items;
-  } catch {
-    return [
-      { id: 1, bookingId: 1, carId, rating: 5, comment: "Отличный автомобиль и быстрая выдача." },
-    ];
+  } catch (error) {
+    return withMockFallback(error, () => []);
   }
+}
+
+export async function createReview(input: {
+  bookingId: number;
+  rating: number;
+  comment: string;
+}): Promise<CarReview> {
+  return request<CarReview>("/api/v1/reviews", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export interface AdminStats {
+  revenue: number;
+  activeBookings: number;
+  totalCars: number;
+}
+
+export async function getAdminStats(): Promise<AdminStats> {
+  return request<AdminStats>("/api/v1/admin/stats");
+}
+
+export async function getAdminBookings(): Promise<Booking[]> {
+  const response = await request<{ items: Booking[] }>("/api/v1/admin/bookings");
+  return response.items;
+}
+
+export async function updateBookingStatus(bookingId: number, status: BookingStatus): Promise<void> {
+  await request<void>(`/api/v1/admin/bookings/${bookingId}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function createCar(input: CarInput): Promise<Car> {
+  return request<Car>("/api/v1/admin/cars", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateCar(carId: number, input: CarInput): Promise<Car> {
+  return request<Car>(`/api/v1/admin/cars/${carId}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteCar(carId: number): Promise<void> {
+  await request<void>(`/api/v1/admin/cars/${carId}`, { method: "DELETE" });
 }

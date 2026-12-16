@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var ErrReviewNotAllowed = errors.New("review is available only for completed bookings")
+var (
+	ErrReviewNotAllowed = errors.New("review is available only for completed bookings")
+	ErrReviewExists     = errors.New("review already exists for this booking")
+)
 
 type Review struct {
 	ID        int64  `json:"id"`
@@ -49,21 +53,43 @@ func (repository *ReviewRepository) Create(ctx context.Context, userID, bookingI
 	if rating < 1 || rating > 5 {
 		return Review{}, errors.New("rating must be between 1 and 5")
 	}
+
+	transaction, err := repository.pool.Begin(ctx)
+	if err != nil {
+		return Review{}, err
+	}
+	defer transaction.Rollback(ctx)
+
 	var carID int64
-	err := repository.pool.QueryRow(ctx, `
+	err = transaction.QueryRow(ctx, `
 		SELECT car_id FROM bookings
 		WHERE id = $1 AND user_id = $2 AND status = 'completed'`,
 		bookingID, userID).Scan(&carID)
 	if err != nil {
 		return Review{}, ErrReviewNotAllowed
 	}
-	row := repository.pool.QueryRow(ctx, `
+	row := transaction.QueryRow(ctx, `
 		INSERT INTO reviews (booking_id, user_id, car_id, rating, comment)
 		VALUES ($1,$2,$3,$4,NULLIF($5,''))
 		RETURNING id`,
 		bookingID, userID, carID, rating, comment)
 	var id int64
 	if err := row.Scan(&id); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return Review{}, ErrReviewExists
+		}
+		return Review{}, err
+	}
+	if _, err := transaction.Exec(ctx, `
+		UPDATE cars
+		SET rating = ROUND(((rating * review_count) + $2) / (review_count + 1), 1),
+		    review_count = review_count + 1,
+		    updated_at = NOW()
+		WHERE id = $1`, carID, rating); err != nil {
+		return Review{}, err
+	}
+	if err := transaction.Commit(ctx); err != nil {
 		return Review{}, err
 	}
 	return Review{ID: id, BookingID: bookingID, CarID: carID, Rating: rating, Comment: comment}, nil

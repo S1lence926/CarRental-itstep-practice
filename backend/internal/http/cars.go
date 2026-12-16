@@ -4,18 +4,19 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 
-	"carrental/backend/internal/domain"
 	"carrental/backend/internal/cache"
+	"carrental/backend/internal/domain"
 	"carrental/backend/internal/repository"
 )
 
 type CarHandler struct {
-	cars *repository.CarRepository
+	cars  *repository.CarRepository
 	cache *cache.CatalogCache
 }
 
@@ -109,6 +110,10 @@ func (handler *CarHandler) Delete(c *gin.Context) {
 		return
 	}
 	if err := handler.cars.Delete(c.Request.Context(), carID); err != nil {
+		if errors.Is(err, repository.ErrCarInUse) {
+			c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error(), Code: "CAR_IN_USE"})
+			return
+		}
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "car not found", Code: "CAR_NOT_FOUND"})
 		return
 	}

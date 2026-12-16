@@ -1,41 +1,90 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { getCarById } from "../data/cars";
 import { useQuery } from "@tanstack/react-query";
-import { getCarReviews } from "../services/api";
+import EmptyState from "../components/EmptyState";
+import { FALLBACK_CAR_IMAGE } from "../data/cars";
+import { getCarAvailability, getCarById, getCarReviews } from "../services/api";
+import { formatMoney, rentalDays, todayISO } from "../utils/date";
 
-function toDateNumber(value: string): number {
-  return new Date(`${value}T00:00:00`).getTime();
+function dateNumber(value: string): number {
+  return new Date(`${value.slice(0, 10)}T00:00:00`).getTime();
 }
 
 export default function CarDetailsPage() {
   const { carId } = useParams();
   const navigate = useNavigate();
-  const car = carId ? getCarById(Number(carId)) : undefined;
-  const { data: reviews = [] } = useQuery({
-    queryKey: ["car-reviews", carId],
-    queryFn: () => getCarReviews(Number(carId)),
-    enabled: Boolean(carId),
+  const numericCarId = Number(carId);
+  const carQuery = useQuery({
+    queryKey: ["car", carId],
+    queryFn: () => getCarById(numericCarId),
+    enabled: Number.isFinite(numericCarId) && numericCarId > 0,
   });
+  const car = carQuery.data;
+  const availability = useQuery({
+    queryKey: ["car-availability", carId],
+    queryFn: () => getCarAvailability(numericCarId),
+    enabled: Boolean(car),
+  });
+  const reviews = useQuery({
+    queryKey: ["car-reviews", carId],
+    queryFn: () => getCarReviews(numericCarId),
+    enabled: Boolean(car),
+  });
+  const [activeCarId, setActiveCarId] = useState(carId);
   const [selectedImage, setSelectedImage] = useState(0);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const today = todayISO();
 
-  const rentalDays = useMemo(() => {
-    if (!startDate || !endDate) return 0;
-    const difference = toDateNumber(endDate) - toDateNumber(startDate);
-    return difference >= 0 ? Math.floor(difference / 86_400_000) + 1 : 0;
-  }, [endDate, startDate]);
+  // Reset the gallery and dates when navigating between cars without
+  // remounting the page. Adjusting state during render is the React-
+  // recommended alternative to a reset effect.
+  if (activeCarId !== carId) {
+    setActiveCarId(carId);
+    setSelectedImage(0);
+    setStartDate("");
+    setEndDate("");
+  }
+
+  const days = rentalDays(startDate, endDate);
+  const total = (car?.pricePerDay ?? 0) * days;
+  const blockedDates = useMemo(
+    () => new Set(availability.data ?? car?.blockedDates ?? []),
+    [availability.data, car?.blockedDates],
+  );
 
   const hasBlockedDate = useMemo(() => {
-    if (!car || !startDate || !endDate || rentalDays === 0) return false;
-    const start = toDateNumber(startDate);
-    const end = toDateNumber(endDate);
-    return car.blockedDates.some((date) => {
-      const blocked = toDateNumber(date);
-      return blocked >= start && blocked <= end;
-    });
-  }, [car, endDate, rentalDays, startDate]);
+    if (!startDate || !endDate || days === 0) return false;
+    for (let offset = 0; offset < days; offset += 1) {
+      const day = new Date(`${startDate}T00:00:00`);
+      day.setDate(day.getDate() + offset);
+      const key = [
+        day.getFullYear(),
+        String(day.getMonth() + 1).padStart(2, "0"),
+        String(day.getDate()).padStart(2, "0"),
+      ].join("-");
+      if (blockedDates.has(key)) return true;
+    }
+    return false;
+  }, [blockedDates, days, endDate, startDate]);
+
+  if (carQuery.isLoading) {
+    return (
+      <section>
+        <EmptyState text="Загружаем автомобиль..." />
+      </section>
+    );
+  }
+
+  if (carQuery.error) {
+    return (
+      <section>
+        <h1>Не удалось загрузить автомобиль</h1>
+        <p>Проверьте соединение с backend и попробуйте ещё раз.</p>
+        <Link to="/cars" className="btn">← Вернуться в каталог</Link>
+      </section>
+    );
+  }
 
   if (!car) {
     return (
@@ -47,8 +96,8 @@ export default function CarDetailsPage() {
     );
   }
 
-  const total = car.pricePerDay * rentalDays;
-  const canBook = car.available && rentalDays > 0 && !hasBlockedDate;
+  const isPast = Boolean(startDate) && dateNumber(startDate) < dateNumber(today);
+  const canBook = car.available && days > 0 && !hasBlockedDate && !isPast;
 
   return (
     <section className="details">
@@ -56,7 +105,15 @@ export default function CarDetailsPage() {
       <div className="details-layout" style={{ marginTop: 16 }}>
         <div>
           <div className="gallery gallery-with-thumbs">
-            <img src={car.images[selectedImage] ?? car.images[0]} alt={`${car.brand} ${car.model}`} />
+            <img
+              src={car.images[selectedImage] ?? car.images[0] ?? FALLBACK_CAR_IMAGE}
+              alt={`${car.brand} ${car.model}`}
+              onError={(event) => {
+                if (event.currentTarget.src !== FALLBACK_CAR_IMAGE) {
+                  event.currentTarget.src = FALLBACK_CAR_IMAGE;
+                }
+              }}
+            />
           </div>
           {car.images.length > 1 && (
             <div className="gallery-thumbs" aria-label="Фото автомобиля">
@@ -68,7 +125,7 @@ export default function CarDetailsPage() {
                   onClick={() => setSelectedImage(index)}
                   aria-label={`Открыть фото ${index + 1}`}
                 >
-                  <img src={image} alt="" />
+                  <img src={image} alt="" loading="lazy" />
                 </button>
               ))}
             </div>
@@ -90,8 +147,12 @@ export default function CarDetailsPage() {
               {car.features.map((feature) => <span key={feature}>✓ {feature}</span>)}
             </div>
             <h3>Отзывы гостей</h3>
+            {reviews.isLoading && <p className="muted">Загружаем отзывы...</p>}
+            {!reviews.isLoading && (reviews.data?.length ?? 0) === 0 && (
+              <p className="muted">Пока нет отзывов — станьте первым после поездки.</p>
+            )}
             <div className="reviews-list">
-              {reviews.map((review) => (
+              {(reviews.data ?? []).map((review) => (
                 <article key={review.id}>
                   <strong>{"★".repeat(review.rating)}</strong>
                   <p>{review.comment}</p>
@@ -111,18 +172,19 @@ export default function CarDetailsPage() {
           <div className="rental-dates">
             <label>
               Начало аренды
-              <input type="date" value={startDate} min="2026-12-01" onChange={(event) => setStartDate(event.target.value)} />
+              <input type="date" value={startDate} min={today} onChange={(event) => setStartDate(event.target.value)} />
             </label>
             <label>
               Конец аренды
-              <input type="date" value={endDate} min={startDate || "2026-12-01"} onChange={(event) => setEndDate(event.target.value)} />
+              <input type="date" value={endDate} min={startDate || today} onChange={(event) => setEndDate(event.target.value)} />
             </label>
           </div>
+          {isPast && <p className="error">Дата начала не может быть в прошлом</p>}
           {hasBlockedDate && <p className="error">Выбранный период пересекается с занятыми датами</p>}
           {!car.available && <p className="error">Автомобиль сейчас недоступен для бронирования</p>}
           <div className="rental-summary">
-            <span>{rentalDays > 0 ? `${rentalDays} ${rentalDays === 1 ? "сутки" : "суток"}` : "Выберите даты"}</span>
-            <strong>{total.toLocaleString("ru-RU")} ₸</strong>
+            <span>{days > 0 ? `${days} ${days === 1 ? "сутки" : "суток"}` : "Выберите даты"}</span>
+            <strong>{formatMoney(total)}</strong>
           </div>
           <Link
             to={canBook ? `/booking?carId=${car.id}&start=${startDate}&end=${endDate}` : "#"}
@@ -132,6 +194,7 @@ export default function CarDetailsPage() {
           >
             Забронировать
           </Link>
+          <p className="muted rental-note">Итоговую стоимость подтвердит сервер при создании брони.</p>
         </aside>
       </div>
     </section>

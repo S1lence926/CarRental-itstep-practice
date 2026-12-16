@@ -14,14 +14,42 @@ import (
 	"carrental/backend/internal/service"
 )
 
-func CorsMiddleware(origin string) gin.HandlerFunc {
+func CorsMiddleware(origins string) gin.HandlerFunc {
+	allowed := make(map[string]struct{})
+	allowAll := false
+	for _, origin := range strings.Split(origins, ",") {
+		origin = strings.TrimSpace(origin)
+		if origin == "*" {
+			allowAll = true
+		}
+		if origin != "" {
+			allowed[origin] = struct{}{}
+		}
+	}
+
 	return func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", origin)
-		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+		origin := c.GetHeader("Origin")
+		c.Header("Vary", "Origin")
+		if allowAll {
+			c.Header("Access-Control-Allow-Origin", "*")
+		} else if _, ok := allowed[origin]; ok {
+			c.Header("Access-Control-Allow-Origin", origin)
+		}
+		c.Header("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, Origin")
+		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		c.Header("Access-Control-Max-Age", "600")
 		if c.Request.Method == http.MethodOptions {
 			c.AbortWithStatus(http.StatusNoContent)
 			return
+		}
+		c.Next()
+	}
+}
+
+func BodyLimitMiddleware(limit int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.Body != nil {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 		}
 		c.Next()
 	}
@@ -87,6 +115,8 @@ func AuthRateLimitMiddleware() gin.HandlerFunc {
 		}
 	}
 
+	const maxAuthAttempts = 10
+
 	return func(c *gin.Context) {
 		if client == nil {
 			c.Next()
@@ -102,7 +132,7 @@ func AuthRateLimitMiddleware() gin.HandlerFunc {
 		if count == 1 {
 			client.Expire(ctx, key, 10*time.Minute)
 		}
-		if count > 5 {
+		if count > maxAuthAttempts {
 			c.Header("Retry-After", "600")
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, ErrorResponse{
 				Error: "too many authentication attempts",
@@ -111,5 +141,9 @@ func AuthRateLimitMiddleware() gin.HandlerFunc {
 			return
 		}
 		c.Next()
+		// Successful sign-in/refresh should not consume the failure budget.
+		if c.Writer.Status() < http.StatusBadRequest {
+			client.Del(ctx, key)
+		}
 	}
 }

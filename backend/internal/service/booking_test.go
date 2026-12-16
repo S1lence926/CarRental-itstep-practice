@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -50,5 +51,32 @@ func TestCalculatePrice(t *testing.T) {
 	}
 	if got != 57500 {
 		t.Fatalf("CalculatePrice() = %d, want 57500", got)
+	}
+}
+
+func TestValidateBookingDates(t *testing.T) {
+	now := date("2026-12-16")
+	tests := []struct {
+		name    string
+		start   string
+		end     string
+		wantErr error
+	}{
+		{name: "valid", start: "2026-12-16", end: "2026-12-18"},
+		{name: "starts today", start: "2026-12-16", end: "2026-12-16"},
+		{name: "in the past", start: "2026-12-15", end: "2026-12-18", wantErr: ErrStartDateInPast},
+		{name: "ends before start", start: "2026-12-18", end: "2026-12-17", wantErr: ErrInvalidDateRange},
+		{name: "too long", start: "2026-12-16", end: "2027-02-01", wantErr: ErrRentalTooLong},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := ValidateBookingDates(date(test.start), date(test.end), now)
+			if test.wantErr == nil && err != nil {
+				t.Fatalf("ValidateBookingDates() error = %v", err)
+			}
+			if test.wantErr != nil && !errors.Is(err, test.wantErr) {
+				t.Fatalf("ValidateBookingDates() error = %v, want %v", err, test.wantErr)
+			}
+		})
 	}
 }

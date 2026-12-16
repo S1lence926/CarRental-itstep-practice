@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"time"
 
@@ -19,6 +20,35 @@ var (
 	ErrEmailExists        = errors.New("email already exists")
 )
 
+const (
+	developmentJWTSecret = "development-only-secret"
+	minProductionSecret  = 32
+)
+
+// ValidateJWTSecret fails fast when a production deployment would sign tokens
+// with a known or missing secret.
+func ValidateJWTSecret() error {
+	secret := os.Getenv("JWT_SECRET")
+	if os.Getenv("APP_ENV") != "production" {
+		return nil
+	}
+	if len(secret) < minProductionSecret || secret == developmentJWTSecret || secret == "change-me-in-production" {
+		return fmt.Errorf("JWT_SECRET must be a unique value of at least %d characters in production", minProductionSecret)
+	}
+	return nil
+}
+
+func jwtSecret() (string, error) {
+	if err := ValidateJWTSecret(); err != nil {
+		return "", err
+	}
+	secret := os.Getenv("JWT_SECRET")
+	if secret == "" {
+		secret = developmentJWTSecret
+	}
+	return secret, nil
+}
+
 func HashPassword(password string) (string, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	return string(hash), err
@@ -29,16 +59,16 @@ func VerifyPassword(hash, password string) bool {
 }
 
 func CreateAccessToken(user domain.User) (string, error) {
-	secret := os.Getenv("JWT_SECRET")
-	if secret == "" {
-		secret = "development-only-secret"
+	secret, err := jwtSecret()
+	if err != nil {
+		return "", err
 	}
 	claims := jwt.MapClaims{
-		"sub":  user.ID,
+		"sub":   user.ID,
 		"email": user.Email,
-		"role": user.Role,
-		"exp":  time.Now().Add(15 * time.Minute).Unix(),
-		"iat":  time.Now().Unix(),
+		"role":  user.Role,
+		"exp":   time.Now().Add(15 * time.Minute).Unix(),
+		"iat":   time.Now().Unix(),
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
 }
@@ -60,9 +90,9 @@ func HashRefreshToken(raw string) string {
 }
 
 func ParseAccessToken(raw string) (domain.User, error) {
-	secret := os.Getenv("JWT_SECRET")
-	if secret == "" {
-		secret = "development-only-secret"
+	secret, err := jwtSecret()
+	if err != nil {
+		return domain.User{}, err
 	}
 	token, err := jwt.Parse(raw, func(token *jwt.Token) (any, error) {
 		if token.Method != jwt.SigningMethodHS256 {
